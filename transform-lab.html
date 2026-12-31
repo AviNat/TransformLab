@@ -35,12 +35,33 @@
   .combos tr.group td { background: #f4f8fb; font-weight: bold; color: #1565c0; }
   .combos code, .builder code { direction: ltr; unicode-bidi: isolate; white-space: nowrap; font-family: Consolas, "Courier New", monospace; font-size: 13px; background: #f1f4f7; padding: 0 3px; border-radius: 3px; }
   .builder ul { margin: 4px 0; padding-inline-start: 22px; }
+  /* the tabs (the lab / drawing the figure) */
+  .tabs { display: flex; gap: 4px; margin-bottom: -1px; position: relative; }
+  .tabs button { font: inherit; font-size: 15px; border: 1px solid #cfd8e0; border-bottom: none; background: #e3e9ef; color: #1d2b36;
+    border-radius: 8px 8px 0 0; padding: 6px 16px; cursor: pointer; }
+  .tabs button.on { background: #fff; color: #1565c0; font-weight: bold; }
+  .tabPage { border-top: 1px solid #cfd8e0; padding-top: 12px; }
+  /* drawing the figure */
+  .drawWrap { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  #drawSvg { width: 440px; max-width: 100%; height: auto; background: #fff; border: 1px solid #c3ced8; border-radius: 6px;
+    touch-action: none; cursor: crosshair; user-select: none; direction: ltr; }
+  #drawSvg:focus { outline: 2px solid #90caf9; }
+  #drawSvg .vx { cursor: grab; }
+  .drawSide { flex: 1 1 260px; min-width: 240px; }
+  .drawSide textarea { height: auto; }
+  #drawMsg { min-height: 1.4em; font-size: 14px; }
+  #drawMsg.err { color: #b3261e; } #drawMsg.warn { color: #9a6700; } #drawMsg.ok { color: #2e7d32; }
 </style>
 </head>
 <body>
 <!-- Hebrew only for now (2026-12-02, the user); the library itself still has he / ar / en -->
 <header><h1>מעבדת טרנספורמציות</h1></header>
 <main>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tabLab" class="on">המעבדה</button>
+    <button type="button" role="tab" id="tabDraw">ציור הצורה</button>
+  </div>
+  <div class="tabPage" id="pageLab">
   <div class="intro">
     <p>הוסיפו טרנספורמציות לרשימה. הן מתבצעות לפי הסדר, <b>מלמעלה למטה</b>.</p>
     <p>נסו לשנות את הסדר, לחזור על כל הרשימה כמה פעמים, ולהשוות לסדר ההפוך. מה משתנה? מה מחזיר את הצורה למקומה?</p>
@@ -156,6 +177,39 @@
       <li>אלה לא תלויים במצב: <code>showSteps</code> ו-<code>compare</code> (תיבות סימון, או <code>"always"</code> / <code>"never"</code>), <code>feedback:false</code> (בלי הודעות), <code>help:false</code> (בלי כפתור עזרה). תיבות הסימון אינן מוצגות ב-<code>readOnly</code>.</li>
     </ul>
   </div>
+  </div><!-- #pageLab -->
+
+  <!-- drawing the figure by clicking grid points (2026-12-31, the user) -->
+  <div class="tabPage" id="pageDraw" hidden>
+    <div class="builder">
+      <h2>ציור הצורה</h2>
+      <p>לחיצה על נקודה ברשת מוסיפה קדקוד <b>אחרי הקדקוד הנבחר</b> (הכתום), והוא נעשה הנבחר. הקדקודים נקשרים לפי הסדר, כמו בכיוון הציור.</p>
+      <p>גוררים קדקוד כדי להזיז אותו. מחיקה: לחיצה ימנית על הקדקוד, או בחירה ואז Delete או הכפתור. החצים מזיזים את הקדקוד הנבחר.
+         הקדקודים נצמדים לנקודות הרשת. צורה היא נקודה אחת, או מצולע של 3 קדקודים לפחות.</p>
+      <div class="drawWrap">
+        <svg id="drawSvg" viewBox="0 0 440 440" tabindex="0" aria-label="רשת הציור"></svg>
+        <div class="drawSide">
+          <div class="row">
+            <button type="button" id="delPoint">מחיקת הקדקוד הנבחר</button>
+            <button type="button" id="clearPoints">ניקוי</button>
+          </div>
+          <div class="row">
+            <button type="button" id="loadPoints">הצורה שבמעבדה</button>
+            <button type="button" id="pagePoints">הצורה של הדף</button>
+          </div>
+          <label for="drawPoints">הקדקודים (points):</label>
+          <textarea id="drawPoints" rows="2" readonly></textarea>
+          <label for="drawDpoints">קדקוד ההתחלה והיחס אליו (dpoints):</label>
+          <textarea id="drawDpoints" rows="2" readonly></textarea>
+          <p id="drawMsg"></p>
+          <div class="row">
+            <button type="button" id="useFigure" class="green">הוספת הצורה למעבדה</button>
+          </div>
+          <p class="note" style="margin:4px 0">הצורה מחליפה את הצורה במעבדה, ונשמרת בדפדפן הזה. היעד המוצג מוסר. הקוד לשאלה מקבל <code>dpoints</code>.</p>
+        </div>
+      </div>
+    </div>
+  </div>
 </main>
 
 <!-- the library: first the local copy in this folder, and if it is not there, the copy on lomdot -->
@@ -219,16 +273,33 @@
   var LIBRARY ="https://lomdot.education.gov.il/mathhatab/jslibs/transform-lab.js";
 
   var KEY = "transformLab.state.v1", TARGET_KEY = "transformLab.target.v1";
+  /* the figure drawn in the "ציור הצורה" tab: POINTS_KEY = added to the lab, DRAW_KEY = the drawing in progress */
+  var POINTS_KEY = "transformLab.points.v1", DRAW_KEY = "transformLab.draw.v1";
   function load(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }
   function save(key, v) {
     try { if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* storage off */ }
   }
 
+  /* ---- the figure: a drawn one (added with "הוספת הצורה למעבדה") wins over POINTS / DPOINTS */
+  var DRAW_R = 10;                                     // the drawing grid: -10..10 on both axes
+  function isPoint(p) {
+    return Array.isArray(p) && p.length === 2 && p.every(function (v) { return typeof v === "number" && Math.round(v) === v && Math.abs(v) <= DRAW_R; });
+  }
+  function validFigure(a) { return Array.isArray(a) && (a.length === 1 || a.length >= 3) && a.every(isPoint); }
+  function toDeltas(a) { return a.map(function (p, i) { return i === 0 ? [p[0], p[1]] : [p[0] - a[0][0], p[1] - a[0][1]]; }); }
+  var PAGE_POINTS = POINTS, PAGE_DPOINTS = DPOINTS, PAGE_TARGET = TARGET;
+  var usingDrawn = false;
+  (function () {
+    var d = load(POINTS_KEY);
+    if (validFigure(d)) { POINTS = d; DPOINTS = toDeltas(d); usingDrawn = true; }
+    else if (d !== null) save(POINTS_KEY, null);
+  })();
+
   var saved = load(KEY) || {};
   /* the saved work, only if it is still valid */
   var steps = [];
   try { steps = (saved.steps || []).map(TransformLab.core.normalizeStep); } catch (e) { steps = []; }
-  var target = load(TARGET_KEY) || TARGET;
+  var target = load(TARGET_KEY) || (usingDrawn ? null : TARGET);
   var lab = null, lastCall = null;
 
   /* a fixed setting wins; with a checkbox, the student's saved choice wins */
@@ -260,7 +331,16 @@
       delete cfg.target;
       lab = TransformLab.mount("lab", cfg);
     }
+    if (!lab && usingDrawn) {                       // a bad saved figure: back to the page's figure
+      usePageFigure();
+      cfg.points = POINTS;
+      lab = TransformLab.mount("lab", cfg);
+    }
     showResult();
+  }
+  function usePageFigure() {
+    usingDrawn = false; save(POINTS_KEY, null);
+    POINTS = PAGE_POINTS; DPOINTS = PAGE_DPOINTS;
   }
 
   /* ---- the builder */
@@ -283,7 +363,7 @@
       (NO_PLAY ? ",noPlay:true" : "") +
       (SHOW_TARGET === false ? ",showTarget:false" : "") +
       /* LOCK_STEPS: the target is the right order's result - shown here with "הצגה כיעד" before mixing the order */
-      (DTARGET ? ",dtarget:" + JSON.stringify(DTARGET) :
+      (DTARGET && !usingDrawn ? ",dtarget:" + JSON.stringify(DTARGET) :
        ",target:" + (LOCK_STEPS && target ? JSON.stringify(target) : text)) + "}";
     document.getElementById("snippet").value =
       "<div id=\"tl1\"></div>\n" +
@@ -360,8 +440,168 @@
   var ver = document.createElement("bdi"); ver.textContent = TransformLab.version; src.appendChild(ver);
   src.appendChild(document.createTextNode(". הקוד לשאלה טוען תמיד את העותק בשרת."));
 
+  /* ---- the tabs */
+  function showTab(name) {
+    document.getElementById("pageLab").hidden = name !== "lab";
+    document.getElementById("pageDraw").hidden = name !== "draw";
+    document.getElementById("tabLab").classList.toggle("on", name === "lab");
+    document.getElementById("tabDraw").classList.toggle("on", name === "draw");
+    if (name === "draw") drawFig();
+  }
+  document.getElementById("tabLab").addEventListener("click", function () { showTab("lab"); });
+  document.getElementById("tabDraw").addEventListener("click", function () { showTab("draw"); });
+
+  /* ---- drawing the figure: click a grid point to add a vertex after the selected one, drag to move,
+     right click / Delete to remove; the vertices snap to the integer grid points */
+  var SVGNS = "http://www.w3.org/2000/svg", SIZE = 440, U = SIZE / (2 * DRAW_R + 2);   // 20 px a unit, a unit of margin
+  var drawSvg = document.getElementById("drawSvg");
+  var fig = load(DRAW_KEY);
+  if (!Array.isArray(fig) || !fig.every(isPoint)) fig = POINTS.filter(isPoint).map(function (p) { return [p[0], p[1]]; });
+  var sel = fig.length - 1, dragging = null;
+  function px(x) { return (x + DRAW_R + 1) * U; }
+  function py(y) { return (DRAW_R + 1 - y) * U; }
+  function node(name, attrs, parent, text) {
+    var e = document.createElementNS(SVGNS, name);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    (parent || drawSvg).appendChild(e);
+    return e;
+  }
+  /* the grid point under the mouse, or null outside the grid */
+  function gridAt(ev) {
+    var r = drawSvg.getBoundingClientRect(), s = SIZE / r.width;
+    var x = Math.round((ev.clientX - r.left) * s / U - DRAW_R - 1), y = Math.round(DRAW_R + 1 - (ev.clientY - r.top) * s / U);
+    return Math.abs(x) <= DRAW_R && Math.abs(y) <= DRAW_R ? [x, y] : null;
+  }
+  function indexAt(p) {
+    for (var i = 0; i < fig.length; i++) if (p && fig[i][0] === p[0] && fig[i][1] === p[1]) return i;
+    return -1;
+  }
+  function drawGrid() {
+    var i, v;
+    for (i = -DRAW_R; i <= DRAW_R; i++) {
+      v = i === 0 ? { stroke: "#37474f", "stroke-width": 1.4 } : { stroke: "#dde4ea", "stroke-width": 1 };
+      node("line", Object.assign({ x1: px(i), y1: py(-DRAW_R), x2: px(i), y2: py(DRAW_R) }, v));
+      node("line", Object.assign({ x1: px(-DRAW_R), y1: py(i), x2: px(DRAW_R), y2: py(i) }, v));
+      if (i !== 0 && i % 2 === 0) {
+        node("text", { x: px(i), y: py(0) + 13, "font-size": 10, fill: "#607080", "text-anchor": "middle" }, null, i < 0 ? "−" + -i : String(i));
+        node("text", { x: px(0) - 4, y: py(i) + 3.5, "font-size": 10, fill: "#607080", "text-anchor": "end" }, null, i < 0 ? "−" + -i : String(i));
+      }
+    }
+    node("text", { x: px(DRAW_R) + 4, y: py(0) + 4, "font-size": 12, fill: "#37474f", "font-style": "italic" }, null, "x");
+    node("text", { x: px(0) + 4, y: py(DRAW_R) - 6, "font-size": 12, fill: "#37474f", "font-style": "italic" }, null, "y");
+  }
+  function drawFig() {
+    drawSvg.textContent = "";
+    drawGrid();
+    var pts = fig.map(function (p) { return px(p[0]) + "," + py(p[1]); }).join(" ");
+    if (fig.length >= 3) node("polygon", { points: pts, fill: "#1565c0", "fill-opacity": 0.15, stroke: "#1565c0", "stroke-width": 2, "stroke-linejoin": "round" });
+    else if (fig.length === 2) node("polyline", { points: pts, fill: "none", stroke: "#1565c0", "stroke-width": 2, "stroke-dasharray": "5 4" });
+    fig.forEach(function (p, i) {
+      var c = node("circle", { cx: px(p[0]), cy: py(p[1]), r: i === sel ? 7 : 5.5, "class": "vx",
+        fill: i === sel ? "#ef6c00" : i === 0 ? "#0d47a1" : "#1e88e5", stroke: "#fff", "stroke-width": 1.5 });
+      c.setAttribute("data-i", i);
+      node("text", { x: px(p[0]) + 8, y: py(p[1]) - 7, "font-size": 12, "font-weight": "bold", fill: i === sel ? "#ef6c00" : "#0d47a1",
+        "pointer-events": "none" }, null, String(i + 1));
+    });
+    showFig();
+  }
+  /* the texts and the message under the drawing */
+  function figProblem() {
+    if (!fig.length) return ["err", "אין קדקודים: לחצו על נקודות ברשת."];
+    if (fig.length === 2) return ["err", "שני קדקודים אינם צורה: הוסיפו קדקוד שלישי, או מחקו אחד לנקודה בודדת."];
+    if (fig.length >= 3) {
+      var area = 0;
+      fig.forEach(function (p, i) { var q = fig[(i + 1) % fig.length]; area += p[0] * q[1] - q[0] * p[1]; });
+      if (area === 0) return ["err", "כל הקדקודים על קו אחד: זו אינה צורה."];
+      if (crosses()) return ["warn", "הצלעות חוצות זו את זו. אפשר להוסיף, אבל כדאי לשנות את סדר הקדקודים."];
+      if (TransformLab.core.isSymmetric(fig)) return ["warn", "לצורה יש סימטריה, ולכן טרנספורמציות שונות ייראו אותו דבר. אפשר להוסיף."];
+    }
+    return ["ok", fig.length === 1 ? "נקודה אחת: מוכנה להוספה." : "מצולע של " + fig.length + " קדקודים: מוכן להוספה."];
+  }
+  function crosses() {                                 // two edges that do not share a vertex and cross
+    function side(a, b, c) { var v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); return v > 0 ? 1 : v < 0 ? -1 : 0; }
+    var n = fig.length, i, j;
+    for (i = 0; i < n; i++) for (j = i + 1; j < n; j++) {
+      if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+      var a = fig[i], b = fig[(i + 1) % n], c = fig[j], d = fig[(j + 1) % n];
+      if (side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0 &&
+          !(side(a, b, c) === 0 && side(a, b, d) === 0)) return true;
+    }
+    return false;
+  }
+  function showFig() {
+    document.getElementById("drawPoints").value = JSON.stringify(fig);
+    document.getElementById("drawDpoints").value = fig.length ? JSON.stringify(toDeltas(fig)) : "";
+    var m = figProblem(), msg = document.getElementById("drawMsg");
+    msg.className = m[0]; msg.textContent = m[1];
+    document.getElementById("useFigure").disabled = m[0] === "err";
+    document.getElementById("delPoint").disabled = sel < 0;
+    save(DRAW_KEY, fig);
+  }
+  function removeAt(i) {
+    if (i < 0 || i >= fig.length) return;
+    fig.splice(i, 1);
+    sel = fig.length ? (i > 0 ? i - 1 : 0) : -1;
+    drawFig();
+  }
+
+  drawSvg.addEventListener("pointerdown", function (ev) {
+    if (ev.button !== 0) return;
+    var p = gridAt(ev);
+    if (!p) return;
+    ev.preventDefault();
+    drawSvg.focus();
+    var i = indexAt(p);
+    if (i < 0) { fig.splice(sel + 1, 0, p); i = sel + 1; }   // a new vertex after the selected one
+    sel = i;
+    dragging = { i: i };
+    try { drawSvg.setPointerCapture(ev.pointerId); } catch (e) { /* a synthetic event */ }
+    drawFig();
+  });
+  drawSvg.addEventListener("pointermove", function (ev) {
+    if (!dragging) return;
+    var p = gridAt(ev);
+    if (!p || indexAt(p) >= 0) return;                 // outside, or on another vertex: stay
+    fig[dragging.i] = p;
+    drawFig();
+  });
+  function endDrag() { dragging = null; }
+  drawSvg.addEventListener("pointerup", endDrag);
+  drawSvg.addEventListener("pointercancel", endDrag);
+  drawSvg.addEventListener("contextmenu", function (ev) {
+    ev.preventDefault();
+    removeAt(indexAt(gridAt(ev)));
+  });
+  drawSvg.addEventListener("keydown", function (ev) {
+    var k = ev.key, d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[k];
+    if (k === "Delete" || k === "Backspace") { ev.preventDefault(); removeAt(sel); }
+    else if (d && sel >= 0) {
+      ev.preventDefault();
+      var p = [fig[sel][0] + d[0], fig[sel][1] + d[1]];
+      if (isPoint(p) && indexAt(p) < 0) { fig[sel] = p; drawFig(); }
+    }
+  });
+  document.getElementById("delPoint").addEventListener("click", function () { removeAt(sel); });
+  document.getElementById("clearPoints").addEventListener("click", function () { fig = []; sel = -1; drawFig(); });
+  function copyFig(a) { fig = a.filter(isPoint).map(function (p) { return [p[0], p[1]]; }); sel = fig.length - 1; drawFig(); }
+  document.getElementById("loadPoints").addEventListener("click", function () { copyFig(POINTS); });
+  document.getElementById("pagePoints").addEventListener("click", function () { copyFig(PAGE_POINTS); });
+  document.getElementById("useFigure").addEventListener("click", function () {
+    if (figProblem()[0] === "err") return;
+    POINTS = fig.map(function (p) { return [p[0], p[1]]; });
+    DPOINTS = toDeltas(POINTS);
+    usingDrawn = true;
+    save(POINTS_KEY, POINTS);
+    target = null; save(TARGET_KEY, null);             // the old target belongs to the old figure
+    lastCall = null;
+    mountLab(lab ? lab.getState() : { steps: [] });
+    showTab("lab");
+  });
+
   mountLab({ steps: steps, repeat: saved.repeat, showSteps: saved.showSteps, compare: saved.compare });
-  window.transformLabPage = { lab: function () { return lab; }, resultPoints: resultPoints, points: POINTS };   // for the tests
+  window.transformLabPage = { lab: function () { return lab; }, resultPoints: resultPoints, showTab: showTab,
+    figure: function () { return fig; }, get points() { return POINTS; } };   // for the tests
 })();
 </script>
 </body>

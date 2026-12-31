@@ -66,6 +66,55 @@
   await open("../transform-lab.html");
   ok(d().querySelectorAll(".tlab").length === 1 && d().querySelectorAll(".tlab-item").length === 0, "bad saved data: an empty lab, no error");
 
+  /* the "ציור הצורה" tab: click grid points, drag, delete, add the figure to the lab */
+  ["transformLab.points.v1", "transformLab.draw.v1", "transformLab.target.v1", KEY].forEach(function (k) { localStorage.removeItem(k); });
+  await open("../transform-lab.html");
+  var pg = w().transformLabPage, svg = d().getElementById("drawSvg");
+  ok(!d().getElementById("pageLab").hidden && d().getElementById("pageDraw").hidden, "the lab tab is open at the start");
+  d().getElementById("tabDraw").click();
+  ok(d().getElementById("pageLab").hidden && !d().getElementById("pageDraw").hidden && d().getElementById("tabDraw").className === "on", "the drawing tab opens");
+  ok(JSON.stringify(pg.figure()) === JSON.stringify(pg.points), "the drawing starts with the lab's figure");
+  [].slice.call(d().querySelectorAll("#pageDraw button")).forEach(function (b) { ok(b.type === "button", "button type=button: " + b.textContent); });
+  function at(x, y, dx, dy) {                              // the screen position of grid point (x, y), a little off it
+    var r = svg.getBoundingClientRect(), s = r.width / 440;
+    return { clientX: r.left + (x + 11) * 20 * s + (dx || 0), clientY: r.top + (11 - y) * 20 * s + (dy || 0) };
+  }
+  function pe(type, p, extra) { svg.dispatchEvent(new (w().PointerEvent)(type, Object.assign({ bubbles: true, cancelable: true, button: 0, pointerId: 1 }, p, extra || {}))); }
+  function click(x, y, dx, dy) { var p = at(x, y, dx, dy); pe("pointerdown", p); pe("pointerup", p); }
+  d().getElementById("clearPoints").click();
+  ok(pg.figure().length === 0 && d().getElementById("useFigure").disabled, "cleared: nothing to add");
+  click(0, 0, 6, -5);                                      // snaps to (0, 0)
+  click(4, 0); click(4, 3, -4, 4);
+  ok(JSON.stringify(pg.figure()) === "[[0,0],[4,0],[4,3]]", "clicks add snapped vertices in order", JSON.stringify(pg.figure()));
+  ok(d().querySelectorAll("#drawSvg polygon").length === 1 && !d().getElementById("useFigure").disabled, "a triangle is drawn and can be added");
+  ok(d().getElementById("drawDpoints").value === "[[0,0],[4,0],[4,3]]", "dpoints shown");
+  click(0, 0); click(-2, 2);                               // select the first vertex, add after it
+  ok(JSON.stringify(pg.figure()) === "[[0,0],[-2,2],[4,0],[4,3]]", "a new vertex goes after the selected one", JSON.stringify(pg.figure()));
+  pe("pointerdown", at(-2, 2)); pe("pointermove", at(-1, 5, 3, 3)); pe("pointermove", at(4, 0)); pe("pointerup", at(4, 0));
+  ok(JSON.stringify(pg.figure()) === "[[0,0],[-1,5],[4,0],[4,3]]", "drag moves a vertex, snapped, not onto another vertex", JSON.stringify(pg.figure()));
+  svg.dispatchEvent(new (w().MouseEvent)("contextmenu", Object.assign({ bubbles: true, cancelable: true, button: 2 }, at(4, 3))));
+  ok(JSON.stringify(pg.figure()) === "[[0,0],[-1,5],[4,0]]", "right click deletes a vertex", JSON.stringify(pg.figure()));
+  click(4, 0);
+  svg.dispatchEvent(new (w().KeyboardEvent)("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+  ok(JSON.stringify(pg.figure()) === "[[0,0],[-1,5],[4,1]]", "an arrow key moves the selected vertex", JSON.stringify(pg.figure()));
+  svg.dispatchEvent(new (w().KeyboardEvent)("keydown", { key: "Delete", bubbles: true, cancelable: true }));
+  ok(pg.figure().length === 2 && d().getElementById("useFigure").disabled && /שני קדקודים/.test(d().getElementById("drawMsg").textContent), "Delete removes; 2 vertices cannot be added");
+  d().getElementById("delPoint").click();
+  ok(pg.figure().length === 1 && !d().getElementById("useFigure").disabled, "the delete button; one point can be added");
+  click(3, 0); click(6, 0);
+  ok(/קו אחד/.test(d().getElementById("drawMsg").textContent) && d().getElementById("useFigure").disabled, "all on one line: refused");
+  click(3, 4);
+  d().getElementById("useFigure").click();
+  ok(!d().getElementById("pageLab").hidden && JSON.stringify(pg.points) === "[[0,0],[3,0],[6,0],[3,4]]", "added: back on the lab tab with the new figure", JSON.stringify(pg.points));
+  ok(d().getElementById("snippet").value.indexOf("dpoints:[[0,0],[3,0],[6,0],[3,4]]") > 0, "the question code gets dpoints");
+  ok(d().querySelectorAll("#lab svg polygon").length >= 1, "the lab draws the new figure");
+  await open("../transform-lab.html");
+  ok(JSON.stringify(w().transformLabPage.points) === "[[0,0],[3,0],[6,0],[3,4]]", "the drawn figure stays after a reload");
+  localStorage.setItem("transformLab.points.v1", JSON.stringify([[1, 1], [2, 2]]));
+  await open("../transform-lab.html");
+  ok(JSON.stringify(w().transformLabPage.points) === "[[1,1],[5,1],[5,4],[4,4],[4,2],[2,2],[2,3],[1,3]]" && localStorage.getItem("transformLab.points.v1") === null, "a bad saved figure: the page's figure");
+  ["transformLab.points.v1", "transformLab.draw.v1"].forEach(function (k) { localStorage.removeItem(k); });
+
   localStorage.removeItem(KEY);
   window.__result = { passed: passed, failed: failed, lines: lines };
   window.__done = true;
