@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>PolyFigure.drag - דוגמה לשאלה</title>
+</head>
+<body style="font-family:Arial, sans-serif">
+<!-- What a Formulas question with two parts looks like. In Moodle: the library from lomdot with ?v=, {mb} in the ids,
+     and {_0} of each part in place of the inputs below. -->
+<p>ו. סרטטו במערכת הצירים את המשושה אחרי ביצוע ההזזה והסיבוב המתוארים.</p>
+<div style="display:flex;gap:16px;align-items:flex-start">
+  <div><b>הצורה הנתונה</b><div id="given-1"></div></div>
+  <div><b>הצורה אחרי הסיבוב</b><div id="drag-1"></div></div>
+</div>
+<p>חלק 1 - מספר הנקודות במקומן (לציון; בשאלה עצמה השדה מוסתר):</p>
+<span id="cnt-1"><input type="text" size="6" dir="ltr" value=""></span>
+<p>חלק 2 - מיקומי הנקודות (לציור; בשאלה עצמה השדה מוסתר):</p>
+<span id="pos-1"><input type="text" size="70" dir="ltr" value=""></span>
+<p><label><input type="checkbox" id="ro"> אחרי ההגשה (השדות לקריאה בלבד)</label></p>
+<script src="poly-figure.js"></script>
+<script>
+var dp = [[-4,1],[5,0],[5,2],[3,2],[3,4],[0,4]], L = ["A","B","C","D","E","F"];
+PolyFigure.draw("given-1", {dpoints:dp, show:"original", grid:true, size:320, range:6,
+  style:{original:{line:"solid", color:"#1a6b73", fill:"#d6eef0", width:2}}, vertexLabels:{original:L}});
+/* the snippet's code: the library knows no fields; the page reads and writes them (here they are shown) */
+function question() {
+  var c = document.querySelector("#cnt-1 input"), p = document.querySelector("#pos-1 input");
+  PolyFigure.drag("drag-1", {dpoints:dp, transform:"My", labels:L, range:6, size:320,
+    positions:PolyFigure.decodePositions(p.value), submitted:p.readOnly || p.disabled,
+    onChange:function (n, s) {
+      c.value = s.placed ? n : "";
+      p.value = s.placed ? PolyFigure.encodePositions(s.positions) : "";
+    }});
+}
+question();
+document.getElementById("ro").addEventListener("change", function () {
+  document.querySelector("#cnt-1 input").readOnly = this.checked;
+  document.querySelector("#pos-1 input").readOnly = this.checked;
+  question();
+});
+</script>
+</body>
+</html>

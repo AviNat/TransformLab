@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>transform-lab.html tests</title></head>
+<body>
+<iframe id="f" style="width:1100px;height:900px"></iframe>
+<script>
+(async function () {
+  var lines = [], passed = 0, failed = 0;
+  function ok(c, name, info) { if (c) passed++; else { failed++; lines.push("FAIL " + name + (info ? " - " + info : "")); } }
+  var f = document.getElementById("f");
+  function open(url) {
+    return new Promise(function (r) { f.onload = function () { setTimeout(r, 300); }; f.src = url; });
+  }
+  function w() { return f.contentWindow; }
+  function d() { return f.contentDocument; }
+  function byText(text) { return [].slice.call(d().querySelectorAll("button")).filter(function (b) { return b.textContent === text; })[0]; }
+  var KEY = "transformLab.state.v1";
+
+  localStorage.removeItem(KEY);
+  await open("../transform-lab.html");
+  ok(d().documentElement.dir === "rtl" && d().querySelector(".tlab").getAttribute("lang") === "he", "Hebrew, right to left");
+  ok(!d().querySelector("select") && d().querySelectorAll(".tlab").length === 1 && w().TransformLab.version, "Hebrew only (no language menu), the library from the folder");
+  ok(byText("+ סיבוב 90° ↺") && byText("+ שיקוף ביחס לציר X"), "the cards in Hebrew (the page's KINDS may hide some groups)");
+  ok(w().transformLabSource === "local" && /המקומי/.test(d().getElementById("source").textContent), "the local copy first, and the page says so");
+
+  byText("+ שיקוף ביחס לציר X").click();
+  byText("+ הזזה").click();
+  byText("+ סיבוב 90° ↺").click();
+  d().querySelectorAll(".tlab-opts input")[1].click();          // compare
+  var saved = JSON.parse(localStorage.getItem(KEY));
+  ok(saved && saved.steps.length === 3 && saved.steps[1].type === "T" && saved.steps[1].a === 0 && saved.steps[2].type === "R90" && saved.compare === true, "saved in localStorage", JSON.stringify(saved));
+
+  await open("../transform-lab.html");
+  ok(d().querySelectorAll(".tlab-item").length === 3 && d().querySelectorAll(".tlab-opts input")[1].checked, "after a reload: the list and the option are back");
+  /* the parameters passed to onChange, shown on the page */
+  ok(d().getElementById("stateJson").value === "" && /עוד לא נקראה/.test(d().getElementById("callInfo").textContent), "after a reload: no callback call yet");
+  byText("+ שיקוף ביחס לציר Y").click();
+  var ptext = d().getElementById("params").textContent, sj = JSON.parse(d().getElementById("stateJson").value);
+  ok(/matchesTarget/.test(ptext) && sj.length === 4 && sj.steps[3].type === "My" && /מספר 1/.test(d().getElementById("callInfo").textContent), "the callback's argument is shown", d().getElementById("stateJson").value);
+  ok(d().getElementById("params").rows[1].cells[0].textContent === "backToStart", "the checked values come first");
+
+  byText("איפוס הכול").click();
+  saved = JSON.parse(localStorage.getItem(KEY));
+  ok(d().querySelectorAll(".tlab-item").length === 0 && saved.steps.length === 0 && !saved.compare, "reset all: empty, saved empty");
+  await open("../transform-lab.html");
+  ok(d().querySelectorAll(".tlab-item").length === 0 && !d().querySelectorAll(".tlab-opts input")[1].checked, "after a reload: still empty");
+
+  /* the builder: the result's coordinates, the Moodle code, the target shown on the page */
+  localStorage.removeItem("transformLab.target.v1");
+  byText("+ שיקוף ביחס לציר Y").click();
+  var tt = d().getElementById("targetText").value;
+  var mirrored = JSON.stringify(w().transformLabPage.points.map(function (p) { return [p[0] === 0 ? 0 : -p[0], p[1]]; }));
+  ok(tt === mirrored, "the builder: the result's coordinates (the page's POINTS, reflected in Y)", tt + " vs " + mirrored);
+  var sn = d().getElementById("snippet").value.split("\n");
+  ok(sn.length === 3 && sn[2].indexOf("target:" + tt) > 0 && !/[<>&]/.test(sn[2].replace(/^<script>|<\/script>$/g, "")), "the Moodle code: 3 lines, the target, no < > & in the mount line", sn[2]);
+  byText("הצגה כיעד בדף הזה").click();
+  var greenNow = function () { return [].filter.call(d().querySelectorAll("#lab svg polygon, #lab svg circle[stroke-dasharray='5 3']"), function (p) {   /* a polygon, or the circle of one point */ return p.getAttribute("stroke") === "#2e7d32"; }).length; };
+  ok(greenNow() === 1 && /הגיעה ליעד/.test(d().querySelector(".tlab-msg").textContent) && d().querySelectorAll(".tlab-item").length === 1, "shown as the target: green, reached, the list kept");
+  await open("../transform-lab.html");
+  ok(greenNow() === 1, "the target stays after a reload");
+  byText("הסרת היעד").click();
+  ok(greenNow() === 0 && localStorage.getItem("transformLab.target.v1") === null, "the target removed");
+  byText("איפוס הכול").click();
+
+  localStorage.setItem(KEY, JSON.stringify({ steps: ["R45"], repeat: "x" }));
+  await open("../transform-lab.html");
+  ok(d().querySelectorAll(".tlab").length === 1 && d().querySelectorAll(".tlab-item").length === 0, "bad saved data: an empty lab, no error");
+
+  localStorage.removeItem(KEY);
+  window.__result = { passed: passed, failed: failed, lines: lines };
+  window.__done = true;
+})();
+</script>
+</body>
+</html>

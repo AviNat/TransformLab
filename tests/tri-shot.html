@@ -1,0 +1,17 @@
+﻿<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>triangle shot</title></head>
+<body style="margin:8px;background:#fff">
+<div id="tri-1"></div>
+<script src="../poly-figure.js"></script>
+<script>
+PolyFigure.draw("tri-1", {
+  dpoints: [[-3,2],[7,0],[0,-6]],
+  show: "original", grid: true, range: 6.5, size: 360,
+  style: {original: {line: "solid", color: "#1f5fbf", fill: "rgba(31,95,191,0.2)", width: 2.5}},
+  dots: true,
+  labels: ["A", "B", "C"]
+});
+window.__result = {passed: 1, failed: 0, lines: []};
+window.__done = true;
+</script>
+</body></html>

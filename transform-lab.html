@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>מעבדת טרנספורמציות</title>
+<style>
+  body { margin: 0; background: #f4f6f8; font-family: Arial, Helvetica, sans-serif; color: #1d2b36; }
+  header { background: #1565c0; color: #fff; padding: 10px 20px; }
+  header h1 { margin: 0; font-size: 22px; }
+  main { max-width: 1000px; margin: 16px auto; padding: 0 16px; }
+  .intro, .lab, .builder { background: #fff; border: 1px solid #cfd8e0; border-radius: 8px; padding: 10px 16px; margin-bottom: 14px; line-height: 1.5; }
+  .intro p { margin: 4px 0; }
+  .note { color: #5d6b77; font-size: 13px; margin: -6px 0 14px; }
+  .builder h2 { font-size: 18px; margin: 2px 0 6px; color: #2e7d32; }
+  .builder p { margin: 4px 0; }
+  .builder label { display: block; font-weight: bold; margin: 10px 0 4px; }
+  .builder textarea { direction: ltr; text-align: left; width: 100%; box-sizing: border-box; font: 14px Consolas, "Courier New", monospace;
+    border: 1px solid #8aa0b4; border-radius: 6px; padding: 6px 8px; background: #f8fbfd; color: #1d2b36; resize: vertical; }
+  .builder .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+  .builder button { font: inherit; font-size: 14px; border: 1px solid #8aa0b4; background: #fff; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  .builder button:hover { background: #eaf2fb; }
+  .builder button.green { border-color: #2e7d32; color: #2e7d32; }
+  .builder .status { color: #2e7d32; font-size: 13px; }
+  .params { border-collapse: collapse; font-size: 14px; margin-top: 4px; }
+  .params th, .params td { border: 1px solid #c3ced8; padding: 3px 10px; text-align: right; vertical-align: top; }
+  .params th { background: #eef3f8; }
+  .params td.key, .params td.val { direction: ltr; unicode-bidi: isolate; font-family: Consolas, "Courier New", monospace; }
+  .params td.val { text-align: left; }
+  .params .true { color: #1b7f3b; font-weight: bold; } .params .false { color: #b3261e; font-weight: bold; } .params .null { color: #7a8a99; }
+  .combos { border-collapse: collapse; font-size: 14px; margin: 6px 0; width: 100%; }
+  .combos th, .combos td { border: 1px solid #c3ced8; padding: 4px 8px; text-align: right; vertical-align: top; }
+  .combos th { background: #eef3f8; }
+  .combos td.flags { white-space: nowrap; direction: ltr; text-align: right; }   /* "a + b" in the written order */
+  .combos tr.group td { background: #f4f8fb; font-weight: bold; color: #1565c0; }
+  .combos code, .builder code { direction: ltr; unicode-bidi: isolate; white-space: nowrap; font-family: Consolas, "Courier New", monospace; font-size: 13px; background: #f1f4f7; padding: 0 3px; border-radius: 3px; }
+  .builder ul { margin: 4px 0; padding-inline-start: 22px; }
+</style>
+</head>
+<body>
+<!-- Hebrew only for now (2026-12-02, the user); the library itself still has he / ar / en -->
+<header><h1>מעבדת טרנספורמציות</h1></header>
+<main>
+  <div class="intro">
+    <p>הוסיפו טרנספורמציות לרשימה. הן מתבצעות לפי הסדר, <b>מלמעלה למטה</b>.</p>
+    <p>נסו לשנות את הסדר, לחזור על כל הרשימה כמה פעמים, ולהשוות לסדר ההפוך. מה משתנה? מה מחזיר את הצורה למקומה?</p>
+  </div>
+  <div class="lab"><div id="lab"></div></div>
+  <div class="note">העבודה נשמרת בדפדפן הזה, וממשיכה גם אחרי סגירת הדף. "איפוס הכול" מתחיל מההתחלה.</div>
+
+  <!-- the builder for a Moodle question: part of this page, not of the library (2026-12-02, the user) -->
+  <div class="builder">
+    <h2>בניית שאלה למודל</h2>
+    <p>בנו ברשימה את הטרנספורמציות שהתלמיד צריך למצוא. הקואורדינטות של התוצאה הן <b>היעד</b> של השאלה,
+       והוא מוצג לתלמיד כצורה ירוקה מקווקוות.</p>
+
+    <label for="targetText">הקואורדינטות של התוצאה (היעד), לפי סדר הקדקודים:</label>
+    <textarea id="targetText" rows="2" readonly></textarea>
+    <div class="row">
+      <button type="button" id="copyTarget">העתקת הקואורדינטות</button>
+      <button type="button" id="showTarget" class="green">הצגה כיעד בדף הזה</button>
+      <button type="button" id="hideTarget">הסרת היעד</button>
+      <span class="status" id="targetStatus"></span>
+    </div>
+
+    <label for="snippet">הקוד לשאלה במודל (בעורך, בתצוגת HTML):</label>
+    <textarea id="snippet" rows="4" readonly></textarea>
+    <div class="row">
+      <button type="button" id="copySnippet">העתקת הקוד</button>
+      <span class="status" id="snippetStatus"></span>
+    </div>
+    <p class="note" id="source"></p>
+  </div>
+
+  <!-- what the lab passes to onChange(state) after every change - for checking a question -->
+  <div class="builder">
+    <h2>הפרמטרים שהמעבדה מעבירה לפונקציה <bdi dir="ltr">onChange(state)</bdi></h2>
+    <p>זה מה ששאלה במודל תקבל ותבדוק. מוצג בדיוק מה שהפונקציה קיבלה בקריאה האחרונה.</p>
+    <p id="callInfo"></p>
+    <table class="params" id="params"></table>
+    <label for="stateJson">כל האובייקט שהתקבל:</label>
+    <textarea id="stateJson" rows="3" readonly></textarea>
+  </div>
+
+  <!-- documentation: what the student sees and can do with each combination of the mode flags (0.21.0) -->
+  <div class="builder" id="combos">
+    <h2>שילובי הפרמטרים: מה התלמיד רואה ויכול לעשות</h2>
+    <p>שלושה מצבים לרשימה (חופשי, <code>lockSteps</code>, <code>readOnly</code>), ובכל אחד שני דגלים:
+       <code>hideResult</code> (התוצאה מוסתרת) ו-<code>noPlay</code> (בלי <b>▶ הפעלה</b> ו<b>הצעד הבא</b>).
+       בסוף הטבלה: <code>noRepeat</code>, שדה החזרות.
+       בדף הזה: READ_ONLY, LOCK_STEPS, HIDE_RESULT ו-NO_PLAY בהגדרות הדף, והם נכנסים לקוד השאלה בלבד; NO_REPEAT חל גם על הדף.</p>
+    <table class="combos">
+      <tr><th>הפרמטרים</th><th>מה מוצג</th><th>מה התלמיד יכול לעשות</th><th>שימוש מתאים</th></tr>
+
+      <tr class="group"><td colspan="4">רשימה חופשית (בלי readOnly ובלי lockSteps): התלמיד בונה את הרשימה בכפתורי ההוספה</td></tr>
+      <tr><td class="flags">(ברירת המחדל)</td><td>הצורה המקורית והתמונה; התמונה מתעדכנת אחרי כל שינוי, וצעד חדש מוצג בתנועה</td>
+        <td>להוסיף, להזיז ▲ ▼, למחוק ✕, לשנות ערכי הזזה וחזרות, ▶ הפעלה, הצעד הבא, איפוס הכול, תיבות הסימון</td>
+        <td>חקירה חופשית; בניית רצף שמגיע ליעד</td></tr>
+      <tr><td class="flags"><code>hideResult</code></td><td>רק הצורה המקורית; התמונה מופיעה אחרי ▶ הפעלה או הצעד הבא</td>
+        <td>כמו בברירת המחדל. כל שינוי ברשימה ואיפוס הכול מסתירים שוב את התמונה</td>
+        <td>לחזות, ואז לבדוק: התלמיד בונה רצף, משער את התוצאה ומריץ</td></tr>
+      <tr><td class="flags"><code>noPlay</code></td><td>הצורה המקורית והתמונה, שמתעדכנת מיד, בלי תנועה</td>
+        <td>לבנות ולשנות את הרשימה; אין ▶ הפעלה והצעד הבא</td>
+        <td>חקירה בלי אנימציה</td></tr>
+      <tr><td class="flags"><code>hideResult</code> + <code>noPlay</code></td><td>רק הצורה המקורית</td>
+        <td>לבנות את הרשימה בלי לראות שום תוצאה</td>
+        <td>בניית רצף לפי תיאור בשאלה, בלי עזרה; הבדיקה לפי <code>matchesTarget</code> או <code>code</code></td></tr>
+
+      <tr class="group"><td colspan="4"><code>lockSteps</code>: הרשימה נתונה, ואפשר רק לשנות את הסדר</td></tr>
+      <tr><td class="flags"><code>lockSteps</code></td><td>הצורה המקורית והתמונה, שמתעדכנת אחרי כל שינוי סדר</td>
+        <td>▲ ▼, ▶ הפעלה, הצעד הבא; איפוס הכול מחזיר לסדר ההתחלתי</td>
+        <td>למצוא את הסדר שמגיע ליעד</td></tr>
+      <tr><td class="flags"><code>lockSteps</code> + <code>hideResult</code></td><td>רק הצורה המקורית, עד ▶ הפעלה או הצעד הבא</td>
+        <td>▲ ▼; כל שינוי סדר מסתיר שוב את התמונה, וכך כל סדר חדש הוא ניחוש חדש</td>
+        <td>לחזות מה יעשה סדר מסוים, ואז לבדוק</td></tr>
+      <tr><td class="flags"><code>lockSteps</code> + <code>noPlay</code></td><td>הצורה המקורית והתמונה, שמתעדכנת מיד</td>
+        <td>▲ ▼ ואיפוס הכול</td>
+        <td>סידור עם משוב מיידי, בלי אנימציה</td></tr>
+      <tr><td class="flags"><code>lockSteps</code> + <code>hideResult</code> + <code>noPlay</code></td><td>רק הצורה המקורית</td>
+        <td>▲ ▼ ואיפוס הכול, בלי לראות תוצאה</td>
+        <td>לסדר את הצעדים לפי תיאור בשאלה, בלי עזרה</td></tr>
+
+      <tr class="group"><td colspan="4"><code>readOnly</code>: הרשימה נתונה, ואי אפשר לשנות אותה (אין כפתור עזרה)</td></tr>
+      <tr><td class="flags"><code>readOnly</code></td><td>הרשימה, הצורה המקורית והתמונה</td>
+        <td>▶ הפעלה והצעד הבא בלבד</td>
+        <td>הדגמה; דף הסקירה אחרי ההגשה</td></tr>
+      <tr><td class="flags"><code>readOnly</code> + <code>hideResult</code></td><td>הרשימה ורק הצורה המקורית</td>
+        <td>▶ הפעלה והצעד הבא מראים את התהליך ואת התוצאה; איפוס הכול מסתיר שוב</td>
+        <td>לחשב את התוצאה (בשדות התשובה), ולבדוק את עצמו בהרצה</td></tr>
+      <tr><td class="flags"><code>readOnly</code> + <code>noPlay</code></td><td>הרשימה, הצורה המקורית והתמונה, בלי כפתורים</td>
+        <td>כלום, רק לראות</td>
+        <td>"איזו טרנספורמציה בוצעה?"; תמונה סטטית בדף הסקירה</td></tr>
+      <tr><td class="flags"><code>readOnly</code> + <code>hideResult</code> + <code>noPlay</code></td><td>הרשימה ורק הצורה המקורית, בלי כפתורים</td>
+        <td>כלום: התלמיד מחשב את התוצאה בלי שום עזרה</td>
+        <td>"רשמו את השיעורים אחרי הפעולות"; בדף הסקירה מעבירים <code>hideResult:false</code> או קוראים ל-<code>reveal()</code></td></tr>
+
+      <tr class="group"><td colspan="4"><code>noRepeat</code>: השדה "ביצוע כל הרשימה … פעמים" (אפשר לשלב עם כל אחת מהשורות שלמעלה)</td></tr>
+      <tr><td class="flags"><span dir="rtl">(ברירת המחדל), רשימה חופשית</span></td><td>השדה מוצג, עם 1</td>
+        <td>לקבוע כמה פעמים לבצע את כל הרשימה (1 עד 8)</td>
+        <td>"אחרי כמה פעמים הצורה חוזרת למקומה?"</td></tr>
+      <tr><td class="flags"><code>lockSteps</code> / <code>readOnly</code></td><td>השדה מוצג עם מספר החזרות שבקוד הצעדים, למשל <code><bdo dir="ltr">"(1+5)*2"</bdo></code></td>
+        <td>לא ניתן לשנות אותו</td>
+        <td>רצף נתון שמבוצע כמה פעמים</td></tr>
+      <tr><td class="flags"><code>noRepeat</code></td><td>אין שדה; הרשימה מבוצעת פעם אחת (גם אם בקוד הצעדים יש חזרות)</td>
+        <td>—</td>
+        <td>שאלות פשוטות, בלי חזרות, ובמקום צר</td></tr>
+    </table>
+    <p>הערות:</p>
+    <ul>
+      <li>אם <code>readOnly</code> ו-<code>lockSteps</code> ניתנים יחד, <code>readOnly</code> קובע.</li>
+      <li><code>reveal()</code> מציג את התמונה בכל אחד מהשילובים עם <code>hideResult</code>.</li>
+      <li>עם <code>hideResult</code> גם <b>היעד</b> מוסתר, ומוצג רק יחד עם התוצאה.</li>
+      <li><code>showTarget:false</code>: היעד לא מוצג כלל, ואין הודעה "הגיעה ליעד", אבל הוא עדיין נבדק (<code>matchesTarget</code>).
+          למשל "הזיזו 3 יחידות ימינה ו-2 למטה": בזמן הניסיון <code>showTarget:RO</code>, ובמשוב אחרי ההגשה היעד מוצג.</li>
+      <li>בדף הסקירה של מודל, למשל: <code>hideResult:!RO</code>. בזמן הניסיון התוצאה מוסתרת, ובסקירה היא מוצגת.</li>
+      <li>אלה לא תלויים במצב: <code>showSteps</code> ו-<code>compare</code> (תיבות סימון, או <code>"always"</code> / <code>"never"</code>), <code>feedback:false</code> (בלי הודעות), <code>help:false</code> (בלי כפתור עזרה). תיבות הסימון אינן מוצגות ב-<code>readOnly</code>.</li>
+    </ul>
+  </div>
+</main>
+
+<!-- the library: first the local copy in this folder, and if it is not there, the copy on lomdot -->
+<script src="transform-lab.js"></script>
+<script>
+  window.transformLabSource = window.TransformLab ? "local" : "lomdot";
+  if (!window.TransformLab) document.write('<script src="https://lomdot.education.gov.il/mathhatab/jslibs/transform-lab.js"><\/script>');
+</script>
+<script>
+(function () {
+  /* ---- the page's settings */
+  /* the polygon: an uneven U - the right arm is taller than the left one, so it has no symmetry */
+  var POINTS = [[1, 1], [5, 1], [5, 4], [4, 4], [4, 2], [2, 2], [2, 3], [1, 3]];
+  // var POINTS = [[0, 0], [0, 1], [4, 1], [4, 0], [2, 0], [2, -1], [1, -1], [1, 0]];
+  //var POINTS = [[2, 1], [2, 2], [3, 2], [3, 4], [6, 4], [6, 3], [4, 3], [4, 1]];
+  // var POINTS = [[2, 1]];
+  /* DPOINTS: instead of POINTS - the start vertex, then each vertex as an offset from it, e.g. a square:
+     [[3, 5], [1, 0], [1, 1], [0, 1]]. null = use POINTS. The question code gets dpoints too. */
+  // var DPOINTS = [[-5,2], [4,0], [2,4]];
+  var DPOINTS = null;
+  if (DPOINTS) POINTS = DPOINTS.map(function (p, i) { return i === 0 ? p : [DPOINTS[0][0] + p[0], DPOINTS[0][1] + p[1]]; });
+  /* which groups of keys are shown: "pan" (הזזה), "zoom" (הגדלה / הקטנה), "rotate" (סיבובים), "reflect" (שיקופים) -
+     remove a name to hide its keys */
+  var KINDS = ["pan",  "rotate", "reflect"];
+  /* a target to show, e.g. [[-1,1],[-1,5],...] - null for none. "הצגה כיעד" sets one too, kept in this browser */
+  var TARGET = null;
+  /* DTARGET: instead of TARGET - the start vertex, then offsets from it, like DPOINTS. null = use TARGET.
+     When set, the question code gets dtarget (the page's "הצגה כיעד" still wins here) */
+  var DTARGET = null;
+  if (DTARGET) TARGET = DTARGET.map(function (p, i) { return i === 0 ? p : [DTARGET[0][0] + p[0], DTARGET[0][1] + p[1]]; });
+  /* the two options (0.7.0), each one of:
+       false    - a checkbox, off at the start (the default)
+       true     - a checkbox, on at the start
+       "always" - always on, no checkbox
+       "never"  - always off, no checkbox
+     SHOW_STEPS: "הצגת כל הצעדים" (faint outlines of the steps); COMPARE: "השוואה לסדר ההפוך" (the reverse order) */
+  var SHOW_STEPS = false;
+  var COMPARE = false;
+  /* FEEDBACK: false = no messages (such as "הצורה חזרה למקומה המקורי!"), here and in the question code */
+  var FEEDBACK = true;
+  /* NO_REPEAT: true = no "repeat ... times" field (the repeat is 1), here and in the question code */
+  var NO_REPEAT = false;
+  /* SHOW_COORD: the "(x, y)" labels - null = the default (on for one point, off for a polygon), true / false = on / off;
+     here and in the question code */
+  var SHOW_COORD = null;
+  /* READ_ONLY: true = the question shows the diagram only, with no controls, and the steps built here.
+     It goes into the question code only: this page stays editable, so you can build */
+  var READ_ONLY = false;
+  /* LOCK_STEPS: true = the question gives the steps built here, and the student can only change their order (▲ ▼).
+     Like READ_ONLY, it goes into the question code only. To build: put the steps in the right order, press
+     "הצגה כיעד", then mix the order (▲ ▼) - the code gets the mixed steps and the shown target */
+  var LOCK_STEPS = false;
+  /* HIDE_RESULT: true = the question draws only the original until ▶ Play / Next step (or reveal()); Reset all and
+     any change to the list hide the image again. NO_PLAY: true = no ▶ Play / Next step. Both go into the question
+     code only - see the table "שילובי הפרמטרים" on this page */
+  var HIDE_RESULT = false;
+  /* SHOW_TARGET: false = the question does not draw the target - it is only for checking (matchesTarget); on the
+     feedback page pass showTarget:RO. Question code only */
+  var SHOW_TARGET = true;
+  var NO_PLAY = false;
+  var LIBRARY ="https://lomdot.education.gov.il/mathhatab/jslibs/transform-lab.js";
+
+  var KEY = "transformLab.state.v1", TARGET_KEY = "transformLab.target.v1";
+  function load(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }
+  function save(key, v) {
+    try { if (v === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* storage off */ }
+  }
+
+  var saved = load(KEY) || {};
+  /* the saved work, only if it is still valid */
+  var steps = [];
+  try { steps = (saved.steps || []).map(TransformLab.core.normalizeStep); } catch (e) { steps = []; }
+  var target = load(TARGET_KEY) || TARGET;
+  var lab = null, lastCall = null;
+
+  /* a fixed setting wins; with a checkbox, the student's saved choice wins */
+  function optionValue(setting, savedValue) {
+    if (setting === "always" || setting === "never") return setting;
+    return typeof savedValue === "boolean" ? savedValue : setting;
+  }
+
+  function mountLab(state) {
+    var cfg = {
+      language: "he",
+      points: POINTS,
+      kinds: KINDS,
+      steps: state.steps,
+      repeat: state.repeat,
+      showSteps: optionValue(SHOW_STEPS, state.showSteps),
+      compare: optionValue(COMPARE, state.compare),
+      feedback: FEEDBACK,
+      noRepeat: NO_REPEAT,
+      showCoord: typeof SHOW_COORD === "boolean" ? SHOW_COORD : undefined,
+      /* the callback: what a Moodle question will receive. The page keeps the last call to show it. */
+      onChange: function (s) { lastCall = { state: s, n: lastCall ? lastCall.n + 1 : 1 }; save(KEY, s); showResult(); }
+    };
+    if (target) cfg.target = target;
+    if (lab) lab.destroy();
+    lab = TransformLab.mount("lab", cfg);
+    if (!lab && target) {                           // a bad saved target: drop it and mount again
+      target = null; save(TARGET_KEY, null);
+      delete cfg.target;
+      lab = TransformLab.mount("lab", cfg);
+    }
+    showResult();
+  }
+
+  /* ---- the builder */
+  function round(n) { return Math.round(n * 1000) / 1000; }
+  function resultPoints() {
+    return lab && lab.result ? lab.result().map(function (p) { return [round(p[0]), round(p[1])]; }) : [];
+  }
+  function showResult() {
+    var res = resultPoints(), text = JSON.stringify(res);
+    document.getElementById("targetText").value = text;
+    var cfg = "{language:\"he\"," + (DPOINTS ? "dpoints:" + JSON.stringify(DPOINTS) : "points:" + JSON.stringify(POINTS)) + ",kinds:" + JSON.stringify(KINDS) +
+      (SHOW_STEPS !== false ? ",showSteps:" + JSON.stringify(SHOW_STEPS) : "") +
+      (COMPARE !== false ? ",compare:" + JSON.stringify(COMPARE) : "") +
+      (FEEDBACK === false ? ",feedback:false" : "") +
+      (NO_REPEAT ? ",noRepeat:true" : "") +
+      (typeof SHOW_COORD === "boolean" ? ",showCoord:" + SHOW_COORD : "") +
+      (READ_ONLY ? ",readOnly:true,steps:" + JSON.stringify(lab.getCode()) :
+       LOCK_STEPS ? ",lockSteps:true,steps:" + JSON.stringify(lab.getCode()) : "") +
+      (HIDE_RESULT ? ",hideResult:true" : "") +
+      (NO_PLAY ? ",noPlay:true" : "") +
+      (SHOW_TARGET === false ? ",showTarget:false" : "") +
+      /* LOCK_STEPS: the target is the right order's result - shown here with "הצגה כיעד" before mixing the order */
+      (DTARGET ? ",dtarget:" + JSON.stringify(DTARGET) :
+       ",target:" + (LOCK_STEPS && target ? JSON.stringify(target) : text)) + "}";
+    document.getElementById("snippet").value =
+      "<div id=\"tl1\"></div>\n" +
+      "<script src=\"" + LIBRARY + "\"></" + "script>\n" +
+      "<script>TransformLab.mount(\"tl1\"," + cfg + ");</" + "script>";
+    showState();
+    var st = document.getElementById("targetStatus");
+    st.textContent = "";
+    if (target) {
+      st.appendChild(document.createTextNode("מוצג יעד: "));
+      var list = document.createElement("bdi");                 // the list left to right inside the Hebrew line
+      list.dir = "ltr";
+      list.textContent = JSON.stringify(target);
+      st.appendChild(list);
+    }
+  }
+
+  /* the object the last onChange call received, key by key: first what a question checks, then the student's work */
+  var MEANING = {
+    backToStart: "הצורה חזרה למקומה המקורי (false לרשימה ריקה)",
+    reverseSame: "הסדר ההפוך נותן אותה תוצאה (null לפחות מ-2 צעדים)",
+    length: "מספר הצעדים ברשימה",
+    matchesReference: "התוצאה שווה לתוצאת סדרת הייחוס (null בלי reference)",
+    matchesTarget: "הצורה הגיעה ליעד (null בלי יעד)",
+    code: "הרשימה כביטוי לשדה תשובה של Formulas: אינדקס לכל צעד (T=0 R90=1 R270=2 R180=3 R180C=4 Mx=5 My=6 S2=7 S05=8), הזזה ב-(x,y) = 1xxyy עם xx=x+10, yy=y+10, חזרות = (...)*n",
+    steps: "העבודה: רשימת הטרנספורמציות, לפי הסדר",
+    repeat: "העבודה: כמה פעמים מבוצעת כל הרשימה",
+    showSteps: "העבודה: האפשרות \"הצגת כל הצעדים\"",
+    compare: "העבודה: האפשרות \"השוואה לסדר ההפוך\""
+  };
+  function showState() {
+    var table = document.getElementById("params"), info = document.getElementById("callInfo");
+    table.innerHTML = "";
+    if (!lastCall) {
+      info.textContent = "הפונקציה עוד לא נקראה: היא נקראת אחרי כל שינוי של התלמיד (לא בטעינת הדף).";
+      document.getElementById("stateJson").value = "";
+      return;
+    }
+    var s = lastCall.state;
+    info.textContent = "הקריאה האחרונה (מספר " + lastCall.n + ") קיבלה:";
+    table.innerHTML = "<tr><th>פרמטר</th><th>ערך</th><th>משמעות</th></tr>";
+    var keys = Object.keys(MEANING).filter(function (k) { return k in s; })
+      .concat(Object.keys(s).filter(function (k) { return !(k in MEANING); }));
+    keys.forEach(function (k) {
+      var tr = table.insertRow(), v = s[k], text = JSON.stringify(v);
+      var c1 = tr.insertCell(), c2 = tr.insertCell(), c3 = tr.insertCell();
+      c1.className = "key"; c1.textContent = k;
+      c2.className = "val"; c2.textContent = text === undefined ? "undefined" : text;
+      if (v === true || v === false || v === null) c2.classList.add(String(v));
+      c3.textContent = MEANING[k] || "";
+    });
+    document.getElementById("stateJson").value = JSON.stringify(s);
+  }
+
+  function copy(id, statusId) {
+    var box = document.getElementById(id), status = document.getElementById(statusId);
+    function done() { status.textContent = "הועתק"; setTimeout(function () { status.textContent = ""; showResult(); }, 1500); }
+    function fallback() { box.focus(); box.select(); try { document.execCommand("copy"); done(); } catch (e) { status.textContent = "סמנו והעתיקו (Ctrl+C)"; } }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(box.value).then(done, fallback);
+    else fallback();
+  }
+  document.getElementById("copyTarget").addEventListener("click", function () { copy("targetText", "targetStatus"); });
+  document.getElementById("copySnippet").addEventListener("click", function () { copy("snippet", "snippetStatus"); });
+  document.getElementById("showTarget").addEventListener("click", function () {
+    target = resultPoints(); save(TARGET_KEY, target); mountLab(lab.getState());
+  });
+  document.getElementById("hideTarget").addEventListener("click", function () {
+    target = null; save(TARGET_KEY, null); mountLab(lab.getState());
+  });
+
+  /* which copy of the library this page runs */
+  var src = document.getElementById("source");
+  src.textContent = "הספרייה בדף הזה: " + (window.transformLabSource === "local" ? "העותק המקומי (בתיקייה של הדף)" : "העותק בשרת lomdot") + ", גרסה ";
+  var ver = document.createElement("bdi"); ver.textContent = TransformLab.version; src.appendChild(ver);
+  src.appendChild(document.createTextNode(". הקוד לשאלה טוען תמיד את העותק בשרת."));
+
+  mountLab({ steps: steps, repeat: saved.repeat, showSteps: saved.showSteps, compare: saved.compare });
+  window.transformLabPage = { lab: function () { return lab; }, resultPoints: resultPoints, points: POINTS };   // for the tests
+})();
+</script>
+</body>
+</html>

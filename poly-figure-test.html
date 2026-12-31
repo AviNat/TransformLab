@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>PolyFigure - דוגמה</title>
+</head>
+<body>
+<p>המקור: משולש (1,1), (3,1), (3,4). איזו תמונה היא סיבוב של 90° נגד כיוון השעון?</p>
+<div>
+  <span id="fA"></span> <span id="fB"></span> <span id="fC"></span> <span id="fD"></span>
+</div>
+<p>מקור + תמונה, עם רשת, סגנון משלי:</p>
+<div><span id="fE"></span> <span id="fF"></span></div>
+<p>שמות לקודקודים:</p>
+<div><span id="fG"></span> <span id="fH"></span></div>
+<p>קודי HTML בתוויות:</p>
+<div><span id="fI"></span> <span id="fJ"></span> <span id="fK"></span> <span id="fL"></span></div>
+<pre id="out"></pre>
+<script src="poly-figure.js"></script>
+<script>
+var tri = [[1,1],[2,0],[2,3]];
+PolyFigure.draw("fA", {label:"א.", dpoints:tri, show:"original", style:{original:{line:"solid", color:"#22b3c9", fill:"#e2f6f9"}}});
+PolyFigure.draw("fB", {label:"ב.", dpoints:tri, transform:"R270"});
+PolyFigure.draw("fC", {label:"ג.", dpoints:tri, transform:"R90"});
+PolyFigure.draw("fD", {label:"ד.", dpoints:tri, transform:"Mx"});
+PolyFigure.draw("fE", {label:"T(-4,1) R90", dpoints:tri, transform:"T(-4,1) R90", show:"both", grid:true, size:200});
+var r = PolyFigure.draw("fF", {label:"S0.5 My", dpoints:[[2,2],[4,0],[4,4],[0,4]], transform:"S0.5 My", show:"both", grid:true, size:200,
+  style:{original:{line:"dotted", color:"#c0392b"}, result:{color:"#6a1b9a", fill:"#f1e4f7", width:2}}});
+PolyFigure.draw("fG", {label:"R90", dpoints:tri, transform:"R90", show:"both", grid:true, size:200,
+  vertexLabels:{original:["A","B"], result:["M"]}});
+PolyFigure.draw("fH", {label:"Mx", dpoints:[[1,1],[3,0],[3,1],[1,1],[1,3],[0,3]], transform:"Mx", show:"both", grid:true, size:200,
+  vertexLabels:{original:["A","B","C","D","E","F"], result:["A′","B′","C′","D′","E′","F′"]}});
+PolyFigure.draw("fI", {label:"&#8544;", dpoints:tri});
+PolyFigure.draw("fJ", {label:"&amp;#8545;", dpoints:tri, transform:"R90"});
+PolyFigure.draw("fK", {label:"&#x2162;", dpoints:tri, transform:"R180"});
+PolyFigure.draw("fL", {label:"&#8547;", dpoints:tri, transform:"R270", vertexLabels:{result:["A&prime;","B&#8242;","&#1488;"]}});
+document.getElementById("out").textContent = JSON.stringify(r);
+</script>
+</body>
+</html>

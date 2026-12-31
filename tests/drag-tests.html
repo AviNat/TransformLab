@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>PolyFigure.drag - tests</title>
+</head>
+<body>
+<!-- node tests/run-page.mjs tests/drag-tests.html   (SHOT=file.png FULL=1 for a picture)
+     Each block is like a Moodle Formulas question with two parts: part 1 the count {_0} (graded), part 2 the positions
+     {_0} (for the drawing). The library knows no fields: the page wires them with onChange, as in the snippet. -->
+<h3>1. The question (fields editable)</h3>
+<div style="display:flex;gap:16px;align-items:flex-start">
+  <div id="given-1"></div>
+  <div id="drag-1"></div>
+</div>
+<span id="cnt-1"><input type="text" name="q1_0" value=""></span>
+<span id="pos-1"><input type="text" name="q1_1" value=""></span>
+
+<h3>2. The review (fields read-only, with the student's answer)</h3>
+<div id="drag-2"></div>
+<span id="cnt-2"><input type="text" name="q2_0" readonly value="2"></span>
+<span id="pos-2"><input type="text" name="q2_1" readonly value="(-5)*(-3)+(-5)*2+(-3)*2+(-3)*0+(-1)*0+(-1)*(-3)"></span>
+
+<h3>3. Arabic, no fields</h3>
+<div id="drag-3" lang="ar"></div>
+
+<pre id="out" dir="ltr"></pre>
+<script src="../poly-figure.js"></script>
+<script>
+var Q = {dpoints:[[-4,1],[5,0],[5,2],[3,2],[3,4],[0,4]], transform:"T(1,0) R90"};
+var L = ["A","B","C","D","E","F"], RG = {xMin:-6,xMax:4,yMin:-4,yMax:6};
+var submits = 0;
+document.addEventListener("submit", function (e) { submits++; e.preventDefault(); }, true);
+var calls = [];
+
+/* the snippet's code (in Moodle: one line in the text of part 2, after both fields) */
+function question(k) {
+  var c = document.querySelector("#cnt-" + k + " input"), p = document.querySelector("#pos-" + k + " input");
+  document.getElementById("cnt-" + k).style.display = "none";
+  document.getElementById("pos-" + k).style.display = "none";
+  return PolyFigure.drag("drag-" + k, {dpoints:Q.dpoints, transform:Q.transform, labels:L, range:RG, size:300,
+    positions:PolyFigure.decodePositions(p.value), submitted:p.readOnly || p.disabled,
+    onChange:function (n, s) {
+      calls.push([n, s]);
+      c.value = s.placed ? n : "";
+      p.value = s.placed ? PolyFigure.encodePositions(s.positions) : "";
+    }});
+}
+
+PolyFigure.draw("given-1", {dpoints:Q.dpoints, show:"original", grid:true, size:300, range:{xMin:-4,xMax:6,yMin:-2,yMax:6},
+  style:{original:{line:"solid", color:"#1a6b73", fill:"#d6eef0", width:2}}, vertexLabels:{original:L}});
+var d1 = question(1), d2 = question(2);
+var d3 = PolyFigure.drag("drag-3", {points:[[1,1],[3,1],[3,4]], transform:"Mx", lang:"ar", size:260});
+
+var lines = [], passed = 0, failed = 0;
+function ok(name, cond, extra) {
+  if (cond) passed++; else failed++;
+  lines.push((cond ? "ok   " : "FAIL ") + name + (extra !== undefined ? "  " + JSON.stringify(extra) : ""));
+}
+var c1 = document.querySelector("#cnt-1 input"), p1 = document.querySelector("#pos-1 input");
+var p2 = document.querySelector("#pos-2 input");
+
+/* the right places: T(1,0) then R90 */
+ok("target", JSON.stringify(d1.target) === JSON.stringify([[-1,-3],[-1,2],[-3,2],[-3,0],[-5,0],[-5,-3]]), d1.target);
+ok("empty at start, no call", c1.value === "" && p1.value === "" && calls.length === 0);
+ok("state at start", d1.getState().placed === 0 && d1.getState().total === 6 && d1.correct() === 0);
+ok("not submitted", d1.submitted === false && d2.submitted === true);
+ok("reset button, type=button", document.querySelector("#drag-1 button").type === "button");
+ok("no reset in review", !document.querySelector("#drag-2 button"));
+ok("Arabic reset: name + tooltip", document.querySelector("#drag-3 button").getAttribute("aria-label") === "إعادة ضبط" &&
+  document.querySelector("#drag-3 button").title === "إعادة ضبط");
+ok("reset is an icon", !!document.querySelector("#drag-1 button svg path") && document.querySelector("#drag-1 button").textContent === "");
+ok("works without onChange", d3.reset() === undefined && d3.correct() === 0);
+
+/* drag point A with pointer events to the screen position of (-1,-3) */
+function dragTo(api, i, x, y) {
+  var svgEl = api.element, r = svgEl.getBoundingClientRect();
+  var vb = svgEl.viewBox.baseVal, g = svgEl.querySelector("g[aria-label=" + i + "]");
+  var hit = g.querySelectorAll("circle")[1];
+  var sx = r.left + (+hit.getAttribute("cx")) * r.width / vb.width, sy = r.top + (+hit.getAttribute("cy")) * r.height / vb.height;
+  g.dispatchEvent(new PointerEvent("pointerdown", {bubbles:true, clientX:sx, clientY:sy, pointerId:1}));
+  svgEl.dispatchEvent(new PointerEvent("pointermove", {bubbles:true, clientX:(sx + x) / 2, clientY:(sy + y) / 2, pointerId:1}));
+  svgEl.dispatchEvent(new PointerEvent("pointermove", {bubbles:true, clientX:x, clientY:y, pointerId:1}));
+  svgEl.dispatchEvent(new PointerEvent("pointerup", {bubbles:true, clientX:x, clientY:y, pointerId:1}));
+}
+/* the screen position of a grid point */
+function screenOf(api, x, y) {
+  var svgEl = api.element, r = svgEl.getBoundingClientRect(), vb = svgEl.viewBox.baseVal;
+  var B = RG, pad = 12, u = (vb.width - 2 * pad) / (B.xMax - B.xMin);
+  return [r.left + (pad + (x - B.xMin) * u + 0.3 * u) * r.width / vb.width, r.top + (pad + (B.yMax - y) * u - 0.2 * u) * r.height / vb.height];
+}
+var s = screenOf(d1, -1, -3);
+dragTo(d1, "A", s[0], s[1]);
+ok("A snapped to (-1,-3)", JSON.stringify(d1.getState().positions[0]) === "[-1,-3]", d1.getState().positions[0]);
+ok("onChange(1, state)", calls.length === 1 && calls[0][0] === 1 && calls[0][1].placed === 1 && calls[0][1].correct === 1, calls[0]);
+ok("state has every point", calls[0][1].positions.length === 6);
+ok("page wrote the count", c1.value === "1", c1.value);
+ok("page wrote the positions", p1.value.indexOf("(-1)*(-3)+") === 0, p1.value);
+
+/* drag far outside: stays on the grid */
+s = screenOf(d1, 20, 20);
+dragTo(d1, "B", s[0], s[1]);
+ok("B clamped to (4,6)", JSON.stringify(d1.getState().positions[1]) === "[4,6]", d1.getState().positions[1]);
+
+/* keyboard: arrows move the focused point; a point in the tray first jumps to the grid's edge */
+var gC = d1.element.querySelector("g[aria-label=C]");
+gC.focus();
+gC.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowLeft", bubbles:true, cancelable:true}));
+var c0 = d1.getState().positions[2];
+gC.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowLeft", bubbles:true, cancelable:true}));
+ok("C on the grid's bottom edge, then one left", c0[1] === -4 && Number.isInteger(c0[0]) &&
+  d1.getState().positions[2][0] === c0[0] - 1, [c0, d1.getState().positions[2]]);
+ok("the tray is below: same width as draw", (function () {
+  var h = document.createElement("div");
+  PolyFigure.draw(h, {dpoints:Q.dpoints, show:"original", grid:true, size:300, range:RG});
+  return Math.abs(d1.element.viewBox.baseVal.width - h.querySelector("svg").viewBox.baseVal.width) < 0.01 &&
+    d1.element.viewBox.baseVal.height > h.querySelector("svg").viewBox.baseVal.height;
+})());
+ok("start: a row below the grid, at the right", (function () {
+  var s0 = PolyFigure.drag(document.createElement("div"), {dpoints:Q.dpoints, transform:Q.transform, range:RG, size:300}).getState().positions;
+  return s0.every(function (p) { return p[1] === s0[0][1] && p[1] < RG.yMin; }) && s0[5][0] > s0[0][0] && s0[5][0] < RG.xMax;
+})());
+var nCalls = calls.length;
+gC.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", bubbles:true, cancelable:true}));
+ok("other keys: no call", calls.length === nCalls);
+
+/* all correct */
+d1.setPositions(d1.target);
+ok("6 correct", d1.correct() === 6 && c1.value === "6", c1.value);
+ok("positions text", p1.value === "(-1)*(-3)+(-1)*2+(-3)*2+(-3)*0+(-5)*0+(-5)*(-3)", p1.value);
+ok("decode", JSON.stringify(PolyFigure.decodePositions(p1.value)) === JSON.stringify(d1.target));
+
+/* a reload: the snippet runs again and gives the saved positions */
+var again = question(1);
+ok("restored after reload", again.correct() === 6 && again.getState().placed === 6);
+again.reset();
+ok("reset: onChange(0), fields empty", calls[calls.length - 1][0] === 0 && c1.value === "" && p1.value === "");
+ok("wrong number of saved points: start", PolyFigure.drag("drag-3", {points:[[1,1],[3,1],[3,4]], transform:"Mx",
+  positions:[[1,1]], size:260}).getState().placed === 0);
+again.setPositions([[-1,-3],[-1,2],[2,2],[-3,0],[-5,0],[-5,-3]]);
+ok("5 correct", c1.value === "5", c1.value);
+
+/* the review */
+ok("review restored", JSON.stringify(d2.getState().positions) === JSON.stringify([[-5,-3],[-5,2],[-3,2],[-3,0],[-1,0],[-1,-3]]));
+ok("review count 2", d2.correct() === 2, d2.correct());
+ok("review: dotted target", !!document.querySelector("#drag-2 polygon[stroke-dasharray]"));
+ok("review: target drawn last (on top)", d2.element.lastElementChild.tagName === "polygon" &&
+  d2.element.lastElementChild.getAttribute("stroke-dasharray") === "1.5 4");
+ok("review: no focusable points", !document.querySelector("#drag-2 g[tabindex]"));
+ok("review: fields unchanged", p2.value.indexOf("(-5)*(-3)") === 0);
+ok("nothing submitted", submits === 0);
+ok("encode negative", PolyFigure.encodePositions([[-2,3],[0,-1]]) === "(-2)*3+0*(-1)");
+ok("decode (0,-1)", JSON.stringify(PolyFigure.decodePositions("(-2)*3+0*(-1)")) === "[[-2,3],[0,-1]]");
+ok("decode empty", PolyFigure.decodePositions("") === null);
+ok("no field code in the library", !("encodeAnswer" in PolyFigure) && !/getElementById\(opt|querySelector\("input/.test(PolyFigure.drag.toString()));
+
+/* 0.7.0 draw: dots and labels */
+var tri = {dpoints:[[-3,2],[7,0],[0,-6]], show:"original", grid:true, range:6.5, size:360};
+function drawn(extra) { var h = document.createElement("div"); PolyFigure.draw(h, Object.assign({}, tri, extra)); return h; }
+function texts(h) { return [].map.call(h.querySelectorAll("text"), function (t) { return t.textContent; }); }
+ok("no dots by default", drawn({}).querySelectorAll("circle").length === 0);
+ok("dots: one per vertex, dark", (function () { var c = drawn({dots:true}).querySelectorAll("circle");
+  return c.length === 3 && c[0].getAttribute("fill") === "#202124"; })());
+ok("dots: a colour", drawn({dots:"#1f5fbf"}).querySelector("circle").getAttribute("fill") === "#1f5fbf");
+ok("dots: not clipped", drawn({dots:true}).querySelector("circle").parentNode.tagName === "svg");
+ok("labels on the original", ["A","B","C"].every(function (s) { return texts(drawn({labels:["A","B","C"]})).indexOf(s) >= 0; }));
+ok("labels partial", (function () { var t = texts(drawn({labels:["A","B"]})); return t.indexOf("B") >= 0 && t.indexOf("C") < 0; })());
+ok("labels on the result by default", texts(drawn({show:"result", transform:"Mx", labels:["P"]})).indexOf("P") >= 0);
+ok("vertexLabels wins", (function () { var t = texts(drawn({labels:["A"], vertexLabels:{original:["K"]}})); return t.indexOf("K") >= 0 && t.indexOf("A") < 0; })());
+ok("range 6.5: 6 and -6 are numbered", (function () { var t = texts(drawn({})); return t.indexOf("6") >= 0 && t.indexOf("-6") >= 0 && t.indexOf("7") < 0; })());
+ok("version 0.7.0", PolyFigure.version === "0.7.0");
+
+document.getElementById("out").textContent = lines.join("\n");
+window.__result = {passed: passed, failed: failed, lines: lines};
+window.__done = true;
+</script>
+</body>
+</html>
